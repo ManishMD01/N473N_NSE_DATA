@@ -2,6 +2,7 @@
 
 import csv
 from pathlib import Path
+from threading import Lock
 
 import config
 
@@ -60,6 +61,29 @@ def load_nse_tickers(path=None, market=None, suffix=None):
     return sorted(tickers)
 
 
+_UNIVERSE_CACHE = {}
+_UNIVERSE_CACHE_LOCK = Lock()
+
+
+def _load_cached(logger=None):
+    path = resolve_universe_path()
+    try:
+        stat = path.stat()
+        fingerprint = (stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        fingerprint = None
+
+    with _UNIVERSE_CACHE_LOCK:
+        cached = _UNIVERSE_CACHE.get(path)
+        if cached is not None and cached[0] == fingerprint:
+            return cached[1]
+
+    symbols = load_nse_tickers(path)
+    with _UNIVERSE_CACHE_LOCK:
+        _UNIVERSE_CACHE[path] = (fingerprint, symbols)
+    return symbols
+
+
 def yahoo_candidates(symbol):
     """Return Yahoo Finance ticker variants for a canonical NSE symbol."""
     base = symbol[:-3] if symbol.endswith(".NS") else symbol
@@ -85,7 +109,7 @@ def get_symbols(logger=None):
     if not config.UNIVERSE_ENABLED:
         return list(dict.fromkeys(config.SYMBOLS))
     try:
-        symbols = load_nse_tickers()
+        symbols = _load_cached(logger)
     except Exception as exc:
         if logger is not None:
             logger.error(

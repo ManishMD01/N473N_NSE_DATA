@@ -1,6 +1,7 @@
 import math
 import time
 from datetime import datetime
+from threading import Lock
 
 import pandas as pd
 
@@ -288,28 +289,86 @@ def _append_row(symbol, row, bar_timestamp, trading_date, logger):
     return 1
 
 
+_COMBINED_KEY_CACHE = {}
+_COMBINED_KEY_LOCK = Lock()
+
+
+def _file_fingerprint(path):
+    stat = path.stat()
+    return (stat.st_size, stat.st_mtime_ns)
+
+
+def _load_combined_keys(path, logger):
+    frame = _read_existing_frame(path, logger)
+    if frame is None:
+        return None
+    keys = _row_keys(frame, logger)
+    if keys is None:
+        return None
+    return keys
+
+
+def _get_combined_keys(path, logger):
+    with _COMBINED_KEY_LOCK:
+        entry = _COMBINED_KEY_CACHE.get(path)
+        if entry is not None:
+            fingerprint, keys = entry
+            try:
+                current = _file_fingerprint(path)
+            except OSError:
+                _COMBINED_KEY_CACHE.pop(path, None)
+                return None
+            if current == fingerprint:
+                return keys
+
+        keys = _load_combined_keys(path, logger)
+        if keys is None:
+            _COMBINED_KEY_CACHE.pop(path, None)
+            return None
+        try:
+            fingerprint = _file_fingerprint(path)
+        except OSError:
+            fingerprint = None
+        _COMBINED_KEY_CACHE[path] = (fingerprint, keys)
+        return keys
+
+
+def _remember_combined_keys(path, keys):
+    with _COMBINED_KEY_LOCK:
+        try:
+            fingerprint = _file_fingerprint(path)
+        except OSError:
+            return
+        _COMBINED_KEY_CACHE[path] = (fingerprint, keys)
+
+
+def _invalidate_combined_cache(path):
+    with _COMBINED_KEY_LOCK:
+        _COMBINED_KEY_CACHE.pop(path, None)
+
+
 def _append_combined(rows, trading_date, logger):
     date_dir = config.DATA_DIR / trading_date.isoformat()
     date_dir.mkdir(parents=True, exist_ok=True)
-    if not _merge_legacy_frames(trading_date, logger):
-        return {symbol: 0 for symbol in rows}
+    combined = date_dir / config.combined_csv_name(trading_date)
 
-    path = date_dir / config.combined_csv_name(trading_date)
-    keys = set()
-    if path.exists() and path.stat().st_size > 0:
-        existing = _read_existing_frame(path, logger)
-        if existing is None:
-            logger.error(
-                "Combined CSV %s has an invalid schema; refusing to append",
-                path,
-            )
+    legacy = _legacy_csv_paths(date_dir, combined.name)
+    if legacy:
+        if not _merge_legacy_frames(trading_date, logger):
             return {symbol: 0 for symbol in rows}
-        keys = _existing_keys(existing, logger)
-        if keys is None:
-            return {symbol: 0 for symbol in rows}
+        _invalidate_combined_cache(combined)
+
+    keys = _get_combined_keys(combined, logger)
+    if keys is None:
+        logger.error(
+            "Combined CSV %s has an invalid schema; refusing to append",
+            combined,
+        )
+        return {symbol: 0 for symbol in rows}
 
     counts = {symbol: 0 for symbol in rows}
     new_rows = []
+    new_keys = []
     for symbol, (row, bar_timestamp) in rows.items():
         key = (symbol, int(bar_timestamp.timestamp()))
         if key in keys:
@@ -319,9 +378,9 @@ def _append_combined(rows, trading_date, logger):
                 bar_timestamp.isoformat(),
             )
             continue
-        keys.add(key)
         counts[symbol] = 1
         new_rows.append(row)
+        new_keys.append(key)
 
     if not new_rows:
         return counts
@@ -329,19 +388,22 @@ def _append_combined(rows, trading_date, logger):
     batch = pd.concat(new_rows, ignore_index=True)[config.CSV_COLUMNS]
     try:
         batch.to_csv(
-            path,
+            combined,
             mode="a",
-            header=not path.exists() or path.stat().st_size == 0,
+            header=not combined.exists() or combined.stat().st_size == 0,
             index=False,
         )
     except Exception as exc:
         logger.error(
             "Failed to append %d row(s) to %s: %s",
             len(new_rows),
-            path,
+            combined,
             exc,
         )
         return {symbol: 0 for symbol in rows}
+
+    keys.update(new_keys)
+    _remember_combined_keys(combined, keys)
 
     if config.DB_ENABLED:
         try:
@@ -354,7 +416,7 @@ def _append_combined(rows, trading_date, logger):
     logger.info(
         "Wrote %d bar(s) to %s",
         sum(counts.values()),
-        _display_path(path),
+        _display_path(combined),
     )
     return counts
 

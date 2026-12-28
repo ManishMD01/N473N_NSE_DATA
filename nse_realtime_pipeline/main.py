@@ -6,7 +6,7 @@ import threading
 from logging.handlers import RotatingFileHandler
 
 import config
-from src import fetcher, market_calendar, storage
+from src import fetcher, market_calendar, storage, universe
 
 
 def setup_logging():
@@ -48,7 +48,8 @@ def _compact_today(logger):
 
 
 def _run_cycle(logger):
-    bars = fetcher.fetch_symbols(config.SYMBOLS, logger)
+    symbols = universe.get_symbols(logger)
+    bars = fetcher.fetch_symbols(symbols, logger)
     if not bars:
         logger.warning("No usable bars fetched; skipping storage write")
         return
@@ -86,7 +87,7 @@ def run_pipeline(logger):
 
     logger.info(
         "NSE real-time pipeline started: %d symbols, poll interval %ds",
-        len(config.SYMBOLS),
+        len(universe.get_symbols(logger)),
         config.POLL_INTERVAL_SECONDS,
     )
 
@@ -141,7 +142,8 @@ def run_pipeline(logger):
 
 def run_test_once(logger):
     logger.info("Test mode: running a single fetch-and-save cycle outside market-hours checks")
-    bars = fetcher.fetch_symbols(config.SYMBOLS, logger)
+    symbols = universe.get_symbols(logger)
+    bars = fetcher.fetch_symbols(symbols, logger)
     if not bars:
         logger.error("Test fetch returned no usable data")
         return 1

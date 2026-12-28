@@ -7,7 +7,7 @@ is required.
 
 ## Features
 
-- Polls the configured watchlist in one `yf.download` batch every 60 seconds.
+- Polls the NSE universe in chunks through `yf.download` every 60 seconds. By default every NSE-listed symbol in `India.csv` is collected (falling back to `SYMBOLS` if unavailable).
 - Active only during NSE hours: 09:15-15:30 IST, Monday-Friday, with optional
   holiday dates in `config.py`.
 - Retries failed batches with exponential backoff and jitter, with extra delay for
@@ -158,6 +158,11 @@ Storage behavior is controlled in `config.py`:
 
 | Setting | Default | Effect |
 | --- | --- | --- |
+| `UNIVERSE_ENABLED` | `True` | Collect every NSE symbol in `India.csv` for OHLCV instead of `SYMBOLS` |
+| `UNIVERSE_FILE` | `<repo>/India.csv` | NSE universe CSV path (defaults to repo-root `India.csv`) |
+| `FULL_UNIVERSE_EXTENDED_DATA` | `False` | Also run market depth/fundamentals for the full universe (slow/rate-limited) |
+| `DOWNLOAD_CHUNK_SIZE` | `100` | Yahoo Finance symbols per `yf.download` request |
+| `DOWNLOAD_CHUNK_DELAY_SECONDS` | `0.25` | Delay between chunk requests to avoid provider rate limiting |
 | `COMBINED_FILES` | `True` | Write one daily combined CSV for all symbols instead of one CSV per symbol |
 | `combined_csv_name(trading_date)` | `NSE_Stock_Data_DDMMYYYY.csv` | Function returning the combined daily CSV filename |
 | `combined_parquet_name(trading_date)` | `NSE_Stock_Data_DDMMYYYY.parquet` | Function returning the combined daily Parquet filename |
@@ -323,9 +328,12 @@ Market depth columns (`NSE_Stock_MarketDepth_DDMMYYYY.csv/parquet`, DuckDB table
   `--compact` forces a compaction run.
 - If a batch contains some unusable symbols, those symbols are logged and skipped;
   the rest are stored normally. If every symbol fails, the batch is retried.
-- The default watchlist is the top 10 Nifty stocks. `config.py` is the single
-  place to change it; any NSE `.NS` symbols can be used, including a full
-  Nifty 50 list, without changing the fetching or storage code.
+- For the full NSE universe (~2,663 symbols), a cycle makes roughly 27 Yahoo
+  requests (chunks of 100). If a cycle takes longer than the poll interval,
+  some minutes are skipped for all symbols; increase `DOWNLOAD_CHUNK_SIZE`,
+  reduce `DOWNLOAD_CHUNK_DELAY_SECONDS`, or collect a smaller universe.
+- OHLCV is collected for the full NSE universe: every NSE row in `India.csv` (2,663 symbols) is mapped to its Yahoo Finance `.NS` ticker and fetched in chunks. Symbols with no Yahoo data are logged and skipped. `config.py` is the single place to change this: set `UNIVERSE_ENABLED=False` to use the explicit `SYMBOLS` watchlist instead.
+- Market depth and fundamentals still run against `SYMBOLS` (the top 10 Nifty stocks) by default because they are per-symbol requests that are slow and rate-limited at full-universe scale. Set `FULL_UNIVERSE_EXTENDED_DATA=True` to include all universe symbols for extended data too.
 
 ## Google Drive backup setup
 
@@ -411,6 +419,8 @@ nse_realtime_pipeline/
   on the next poll.
 - NSE market holidays are not fetched. Add dates to `NSE_HOLIDAYS` in `config.py`
   if you need them observed.
+- `India.csv` is a static snapshot of NSE listings. Refresh it when new listings
+  are added; symbols that Yahoo Finance does not cover are logged and skipped.
 - For long-running deployment, use a process supervisor such as systemd or a
   container restart policy. Keep the process running across market days; daily
   directories and compaction markers are created automatically.

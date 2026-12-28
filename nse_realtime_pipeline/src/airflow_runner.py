@@ -11,7 +11,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 import config
-from src import fetcher, market_calendar, storage
+from src import fetcher, market_calendar, storage, universe
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nse_airflow")
@@ -22,7 +22,8 @@ def run_intraday_cycle():
     if not market_calendar.is_market_open(now):
         logger.info("Market closed at %s; skipping intraday cycle", now.isoformat())
         return
-    bars = fetcher.fetch_symbols(config.SYMBOLS, logger)
+    symbols = universe.get_symbols(logger)
+    bars = fetcher.fetch_symbols(symbols, logger)
     if not bars:
         raise RuntimeError("No usable bars fetched")
     written = storage.save_latest_bars(
@@ -40,7 +41,8 @@ def run_final_fetch():
     """Fetch the completed 15:29 bar after market close, before compaction."""
     now = market_calendar.now_ist()
     today = now.date()
-    bars = fetcher.fetch_symbols(config.SYMBOLS, logger)
+    symbols = universe.get_symbols(logger)
+    bars = fetcher.fetch_symbols(symbols, logger)
     if not bars:
         raise RuntimeError("No usable bars fetched for final fetch")
     written = storage.save_latest_bars(
@@ -85,8 +87,9 @@ def compute_fundamentals():
         from src import fundamentals
     except Exception as exc:
         raise RuntimeError(f"Cannot import fundamentals module: {exc}")
+    symbols = universe.get_extended_symbols(logger)
     today = market_calendar.now_ist().date()
-    ok = fundamentals.compute_and_store_fundamentals(config.SYMBOLS, today, logger)
+    ok = fundamentals.compute_and_store_fundamentals(symbols, today, logger)
     if not ok:
         raise RuntimeError(f"Fundamentals computation failed for {today.isoformat()}")
     logger.info("Fundamentals complete for %s", today.isoformat())
@@ -104,8 +107,9 @@ def compute_market_depth():
         from src import db
     except Exception as exc:
         raise RuntimeError(f"Cannot import db module: {exc}")
+    symbols = universe.get_extended_symbols(logger)
     today = market_calendar.now_ist().date()
-    quotes = nse_quote.fetch_all_quotes(config.SYMBOLS, logger)
+    quotes = nse_quote.fetch_all_quotes(symbols, logger)
     if not quotes:
         raise RuntimeError(f"No market depth quotes fetched for {today.isoformat()}")
     now_ist = market_calendar.now_ist()
