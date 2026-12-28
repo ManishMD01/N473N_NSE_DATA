@@ -18,6 +18,16 @@ SYMBOLS = [
     "LT.NS",
 ]
 
+# OHLCV collection defaults to every NSE symbol in India.csv. SYMBOLS is the
+# explicit watchlist used for market-depth/fundamentals unless
+# FULL_UNIVERSE_EXTENDED_DATA is enabled.
+UNIVERSE_ENABLED = True
+UNIVERSE_LOCAL_FILE = BASE_DIR / "India.csv"
+UNIVERSE_FILE = BASE_DIR.parent / "India.csv"
+UNIVERSE_MARKET = "NSE"
+UNIVERSE_SUFFIX = ".NS"
+FULL_UNIVERSE_EXTENDED_DATA = False
+
 TIMEZONE = "Asia/Kolkata"
 
 MARKET_OPEN_TIME = "09:15"
@@ -30,6 +40,8 @@ DOWNLOAD_INTERVAL = "1m"
 DOWNLOAD_GROUP_BY = "ticker"
 DOWNLOAD_THREADS = True
 DOWNLOAD_TIMEOUT_SECONDS = 30
+DOWNLOAD_CHUNK_SIZE = 100
+DOWNLOAD_CHUNK_DELAY_SECONDS = 0.25
 
 MAX_FETCH_ATTEMPTS = 3
 RETRY_BASE_DELAY_SECONDS = 2.0
