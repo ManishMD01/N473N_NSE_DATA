@@ -61,6 +61,21 @@ Airflow is the recommended execution path. Manual `python main.py` is available 
 an alternative for smoke tests / one-off runs — do not run both at the same time
 (storage deduplication makes reruns safe, but concurrent writers cause races).
 
+### Auto-commit generated data
+
+To commit and push generated data once per minute while the watcher is running:
+
+```bash
+cd nse_realtime_pipeline
+./scripts/commit_data.sh --watch
+```
+
+The watcher checks immediately, then every 60 seconds. It only stages files under
+`nse_realtime_pipeline/data`, commits when that data changes, and retries pushing
+pending commits on later checks. Press `Ctrl+C` to stop it. Git push authentication
+for the `origin` remote must already be configured. To use a specific branch or
+interval, pass `--watch BRANCH SECONDS`.
+
 ### Airflow (recommended)
 
 ```bash
