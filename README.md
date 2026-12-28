@@ -71,6 +71,11 @@ export AIRFLOW_HOME="$PWD/venv/Airflow"
 airflow standalone
 ```
 
+The setup script requires Python 3.11 or newer. If an existing `venv` was created
+with an older Python, run `PYTHON=python3.12 ./scripts/setup.sh` (replace with an
+installed Python 3.11+ executable); it refreshes the virtualenv while preserving
+the Airflow home directory.
+
 Four DAGs run automatically during market hours (Mon–Fri):
 
 - `nse_intraday` — runs every minute 09:00–15:59 IST; skips outside market hours;

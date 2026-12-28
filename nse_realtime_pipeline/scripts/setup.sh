@@ -23,23 +23,44 @@ echo "=== NSE real-time pipeline setup ==="
 echo "Project: $PROJECT_DIR"
 
 # 1. Python version check
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "ERROR: python3 not found" >&2
+PYTHON_BIN="${PYTHON:-python3}"
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+    echo "ERROR: Python executable not found: $PYTHON_BIN" >&2
     exit 1
 fi
-PY_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
-echo "Python $PY_VERSION detected"
+PY_VERSION=$("$PYTHON_BIN" -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
 
 # 2. Virtual environment
-if [ ! -d "$VENV_DIR" ]; then
-    python3 -m venv "$VENV_DIR"
+if [ -x "$VENV_DIR/bin/python" ]; then
+    VENV_VERSION=$("$VENV_DIR/bin/python" -c 'import sys; print(".".join(map(str, sys.version_info[:2])))')
+    if [ -n "${PYTHON:-}" ] && [ "$VENV_VERSION" != "$PY_VERSION" ]; then
+        if ! "$PYTHON_BIN" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))'; then
+            echo "ERROR: Python 3.11 or newer is required; $PYTHON_BIN is Python $PY_VERSION" >&2
+            exit 1
+        fi
+        echo "Recreating virtualenv with Python $PY_VERSION (preserving $AIRFLOW_HOME)"
+        "$PYTHON_BIN" -m venv "$VENV_DIR"
+        VENV_VERSION="$PY_VERSION"
+    elif [ "${VENV_VERSION%%.*}" -lt 3 ] || { [ "${VENV_VERSION%%.*}" -eq 3 ] && [ "${VENV_VERSION#*.}" -lt 11 ]; }; then
+        echo "ERROR: Existing virtualenv uses Python $VENV_VERSION; Python 3.11 or newer is required." >&2
+        echo "Rerun with PYTHON=python3.12 (or another installed Python 3.11+) to recreate it." >&2
+        exit 1
+    fi
+else
+    if ! "$PYTHON_BIN" -c 'import sys; raise SystemExit(sys.version_info < (3, 11))'; then
+        echo "ERROR: Python 3.11 or newer is required; $PYTHON_BIN is Python $PY_VERSION" >&2
+        exit 1
+    fi
+    "$PYTHON_BIN" -m venv "$VENV_DIR"
     echo "Created $VENV_DIR"
+    VENV_VERSION="$PY_VERSION"
 fi
+echo "Python $VENV_VERSION virtualenv detected"
 source "$VENV_DIR/bin/activate"
 
 # 3. Dependencies (pipeline core)
-pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
 echo "Dependencies installed"
 
 # 3b. Install MySQL client dev headers (needed for mysqlclient Python package)
@@ -53,7 +74,7 @@ elif command -v dnf >/dev/null 2>&1; then
 fi
 
 # 3c. Install Airflow + MySQL client
-pip install "apache-airflow[mysql]" mysqlclient 2>/dev/null || {
+python -m pip install "apache-airflow[mysql]" mysqlclient 2>/dev/null || {
     echo "WARNING: mysqlclient failed to build (needs MySQL client dev headers). Airflow will use SQLite by default."
 }
 echo "Airflow installed"
@@ -134,7 +155,7 @@ airflow config list >/dev/null 2>&1 || airflow db migrate --help >/dev/null 2>&1
 # 12. Configure sql_alchemy_conn: MySQL only if ready, else SQLite
 if [ -f "$AIRFLOW_CFG" ]; then
     if [ "$MYSQL_READY" = "1" ]; then
-        python3 - <<'PY'
+        python - <<'PY'
 import configparser
 from pathlib import Path
 import os
@@ -147,7 +168,7 @@ with cfg_path.open("w") as fh:
 print(f"Set sql_alchemy_conn to MySQL in {cfg_path}")
 PY
     else
-        python3 - <<'PY'
+        python - <<'PY'
 import configparser
 from pathlib import Path
 import os
