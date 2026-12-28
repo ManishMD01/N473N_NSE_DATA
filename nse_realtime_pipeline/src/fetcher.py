@@ -226,9 +226,7 @@ def fetch_symbols(symbols, logger, chunk_size=None):
         logger.warning("Watchlist is empty")
         return {}
 
-    chunk_size = int(chunk_size or config.DOWNLOAD_CHUNK_SIZE)
-    if chunk_size < 1:
-        chunk_size = 1
+    chunk_size = max(int(chunk_size or config.DOWNLOAD_CHUNK_SIZE), 1)
 
     logger.debug(
         "Fetching %d symbol(s) in chunks of %d",

@@ -137,8 +137,8 @@ def compute_market_depth():
             existing = pd.read_csv(csv_path)
             keys = set(zip(existing["timestamp"].astype(str), existing["symbol"].astype(str)))
             frame = frame[~frame.apply(lambda r: (str(r["timestamp"]), str(r["symbol"])) in keys, axis=1)]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Could not de-duplicate existing market depth CSV: %s", exc)
     if not frame.empty:
         frame.to_csv(csv_path, mode="a", header=not csv_path.exists() or csv_path.stat().st_size == 0, index=False)
 

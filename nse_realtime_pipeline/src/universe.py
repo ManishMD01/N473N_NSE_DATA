@@ -86,7 +86,7 @@ def _load_cached(logger=None):
 
 def yahoo_candidates(symbol):
     """Return Yahoo Finance ticker variants for a canonical NSE symbol."""
-    base = symbol[:-3] if symbol.endswith(".NS") else symbol
+    base = symbol.removesuffix(".NS")
     candidates = [f"{base}.NS"]
     if "_" in base:
         candidates.append(f"{base.replace('_', '-')}.NS")
