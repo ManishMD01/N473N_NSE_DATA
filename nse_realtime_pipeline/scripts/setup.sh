@@ -56,11 +56,16 @@ else
     VENV_VERSION="$PY_VERSION"
 fi
 echo "Python $VENV_VERSION virtualenv detected"
+VENV_PYTHON="$VENV_DIR/bin/python$VENV_VERSION"
+if [ ! -x "$VENV_PYTHON" ]; then
+    echo "ERROR: Virtualenv interpreter not found: $VENV_PYTHON" >&2
+    exit 1
+fi
 source "$VENV_DIR/bin/activate"
 
 # 3. Dependencies (pipeline core)
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+"$VENV_PYTHON" -m pip install --upgrade pip
+"$VENV_PYTHON" -m pip install -r requirements.txt
 echo "Dependencies installed"
 
 # 3b. Install MySQL client dev headers (needed for mysqlclient Python package)
@@ -74,7 +79,7 @@ elif command -v dnf >/dev/null 2>&1; then
 fi
 
 # 3c. Install Airflow + MySQL client
-python -m pip install "apache-airflow[mysql]" mysqlclient 2>/dev/null || {
+"$VENV_PYTHON" -m pip install "apache-airflow[mysql]" mysqlclient 2>/dev/null || {
     echo "WARNING: mysqlclient failed to build (needs MySQL client dev headers). Airflow will use SQLite by default."
 }
 echo "Airflow installed"
@@ -95,7 +100,7 @@ if [ -n "$SOURCE" ]; then
         exit 1
     fi
     echo "Migrating data from $SOURCE ..."
-    python src/migrate_data.py --source "$SOURCE" --target "$PROJECT_DIR/data"
+    "$VENV_PYTHON" src/migrate_data.py --source "$SOURCE" --target "$PROJECT_DIR/data"
 fi
 
 # 7. Install MySQL server if not present (check for the server daemon, not the client)
@@ -155,7 +160,7 @@ airflow config list >/dev/null 2>&1 || airflow db migrate --help >/dev/null 2>&1
 # 12. Configure sql_alchemy_conn: MySQL only if ready, else SQLite
 if [ -f "$AIRFLOW_CFG" ]; then
     if [ "$MYSQL_READY" = "1" ]; then
-        python - <<'PY'
+        "$VENV_PYTHON" - <<'PY'
 import configparser
 from pathlib import Path
 import os
@@ -168,7 +173,7 @@ with cfg_path.open("w") as fh:
 print(f"Set sql_alchemy_conn to MySQL in {cfg_path}")
 PY
     else
-        python - <<'PY'
+        "$VENV_PYTHON" - <<'PY'
 import configparser
 from pathlib import Path
 import os
@@ -190,8 +195,8 @@ echo "Initializing Airflow metadata database (may take a minute)..."
 airflow db migrate 2>/dev/null || echo "WARNING: airflow db migrate failed. Run manually after MySQL is ready."
 
 # 14. Verify (config.py is at project root; src/ modules imported via PYTHONPATH)
-PYTHONPATH="$PROJECT_DIR" python -c "import config; from src import fetcher, storage, market_calendar, db; print('Import OK')"
-PYTHONPATH="$PROJECT_DIR" python -c "from src import db; db.ensure_table(); db.ensure_fundamentals_table(); db.ensure_market_depth_table(); print('DuckDB schema ready (ohlcv, stock_fundamentals, market_depth)'); print('DuckDB rows:', db.row_count())"
+PYTHONPATH="$PROJECT_DIR" "$VENV_PYTHON" -c "import config; from src import fetcher, storage, market_calendar, db; print('Import OK')"
+PYTHONPATH="$PROJECT_DIR" "$VENV_PYTHON" -c "from src import db; db.ensure_table(); db.ensure_fundamentals_table(); db.ensure_market_depth_table(); print('DuckDB schema ready (ohlcv, stock_fundamentals, market_depth)'); print('DuckDB rows:', db.row_count())"
 
 echo "=== Setup complete ==="
 echo "Metadata DB: $(grep '^sql_alchemy_conn' "$AIRFLOW_CFG" | head -1 | cut -d= -f2- | xargs)"
