@@ -40,6 +40,8 @@ if [ -x "$VENV_DIR/bin/python" ]; then
         fi
         echo "Recreating virtualenv with Python $PY_VERSION (preserving $AIRFLOW_HOME)"
         "$PYTHON_BIN" -m venv --upgrade "$VENV_DIR"
+        ln -sf "python$PY_VERSION" "$VENV_DIR/bin/python3"
+        ln -sf python3 "$VENV_DIR/bin/python"
         VENV_VERSION="$PY_VERSION"
     elif [ "${VENV_VERSION%%.*}" -lt 3 ] || { [ "${VENV_VERSION%%.*}" -eq 3 ] && [ "${VENV_VERSION#*.}" -lt 11 ]; }; then
         echo "ERROR: Existing virtualenv uses Python $VENV_VERSION; Python 3.11 or newer is required." >&2
