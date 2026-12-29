@@ -5,3 +5,5 @@ pytz==2026.6
 requests==2.34.2
 duckdb==2.0.1
 nsepython==2.101
+google-api-python-client==2.103.0
+google-auth==2.33.0

@@ -134,10 +134,11 @@ def _atomic_write_csv(frame, path, logger):
 def _legacy_csv_paths(date_dir, combined_name):
     if not date_dir.exists():
         return []
+    symbol_csv_suffix = f"{config.UNIVERSE_SUFFIX}.csv"
     return sorted(
         path
         for path in date_dir.glob("*.csv")
-        if path.name != combined_name
+        if path.name != combined_name and path.name.endswith(symbol_csv_suffix)
     )
 
 
@@ -496,7 +497,12 @@ def is_compacted(trading_date):
 def compact_day(trading_date, logger):
     started = time.perf_counter()
     date_dir = config.DATA_DIR / trading_date.isoformat()
-    csv_paths = sorted(date_dir.glob("*.csv")) if date_dir.exists() else []
+    combined_name = config.combined_csv_name(trading_date)
+    combined_path = date_dir / combined_name
+    csv_paths = []
+    if combined_path.is_file():
+        csv_paths.append(combined_path)
+    csv_paths.extend(_legacy_csv_paths(date_dir, combined_name))
 
     if not csv_paths:
         logger.info("No CSV files to compact for %s", trading_date.isoformat())
@@ -511,9 +517,8 @@ def compact_day(trading_date, logger):
             )
             return False
 
-        combined_name = config.combined_csv_name(trading_date)
         parquet_name = config.combined_parquet_name(trading_date)
-        combined = date_dir / combined_name
+        combined = combined_path
         parquet_path = date_dir / parquet_name
         if not combined.exists() or combined.stat().st_size == 0:
             logger.error("No combined CSV to compact for %s", trading_date.isoformat())
