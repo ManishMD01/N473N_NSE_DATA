@@ -65,25 +65,44 @@ if [ ! -x "$VENV_PYTHON" ]; then
 fi
 source "$VENV_DIR/bin/activate"
 
+run_privileged() {
+    if [ "$(id -u)" -eq 0 ]; then
+        "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo "$@"
+    else
+        return 127
+    fi
+}
+
 # 3. Dependencies (pipeline core)
 "$VENV_PYTHON" -m pip install --upgrade pip
 "$VENV_PYTHON" -m pip install -r requirements.txt
 echo "Dependencies installed"
 
 # 3b. Install MySQL client dev headers (needed for mysqlclient Python package)
-if command -v apt-get >/dev/null 2>&1; then
-    sudo apt-get install -y default-libmysqlclient-dev build-essential 2>/dev/null || \
-    sudo apt-get install -y libmysqlclient-dev build-essential 2>/dev/null || true
-elif command -v yum >/dev/null 2>&1; then
-    sudo yum install -y mysql-devel gcc 2>/dev/null || true
-elif command -v dnf >/dev/null 2>&1; then
-    sudo dnf install -y mysql-devel gcc 2>/dev/null || true
+if [ "$(id -u)" -eq 0 ] || command -v sudo >/dev/null 2>&1; then
+    if command -v apt-get >/dev/null 2>&1; then
+        run_privileged apt-get install -y default-libmysqlclient-dev build-essential 2>/dev/null || \
+        run_privileged apt-get install -y libmysqlclient-dev build-essential 2>/dev/null || true
+    elif command -v yum >/dev/null 2>&1; then
+        run_privileged yum install -y mysql-devel gcc 2>/dev/null || true
+    elif command -v dnf >/dev/null 2>&1; then
+        run_privileged dnf install -y mysql-devel gcc 2>/dev/null || true
+    fi
+else
+    echo "WARNING: sudo unavailable; skipping optional MySQL client headers. Airflow will use SQLite."
 fi
 
-# 3c. Install Airflow + MySQL client
-"$VENV_PYTHON" -m pip install "apache-airflow[mysql]" mysqlclient 2>/dev/null || {
+# 3c. Install Airflow; MySQL support is optional
+"$VENV_PYTHON" -m pip install apache-airflow
+MYSQLCLIENT_READY=0
+"$VENV_PYTHON" -m pip install mysqlclient 2>/dev/null || {
     echo "WARNING: mysqlclient failed to build (needs MySQL client dev headers). Airflow will use SQLite by default."
 }
+if "$VENV_PYTHON" -c 'import MySQLdb' >/dev/null 2>&1; then
+    MYSQLCLIENT_READY=1
+fi
 echo "Airflow installed"
 
 # 4. Directories
@@ -105,38 +124,51 @@ if [ -n "$SOURCE" ]; then
     "$VENV_PYTHON" src/migrate_data.py --source "$SOURCE" --target "$PROJECT_DIR/data"
 fi
 
-# 7. Install MySQL server if not present (check for the server daemon, not the client)
+# 7. Install MySQL server if possible; SQLite is the no-privilege fallback
+MYSQL_ADMIN=0
+if [ "$(id -u)" -eq 0 ] || command -v sudo >/dev/null 2>&1; then
+    MYSQL_ADMIN=1
+fi
+
 if ! command -v mysqld >/dev/null 2>&1; then
-    echo "Installing MySQL server..."
-    if command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get update -y
-        sudo apt-get install -y mysql-server
-    elif command -v yum >/dev/null 2>&1; then
-        sudo yum install -y mysql-server
-    elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y mysql-server
+    if [ "$MYSQL_ADMIN" = "1" ]; then
+        echo "Installing MySQL server..."
+        if command -v apt-get >/dev/null 2>&1; then
+            run_privileged apt-get update -y || true
+            run_privileged apt-get install -y mysql-server || echo "WARNING: MySQL server installation failed." >&2
+        elif command -v yum >/dev/null 2>&1; then
+            run_privileged yum install -y mysql-server || echo "WARNING: MySQL server installation failed." >&2
+        elif command -v dnf >/dev/null 2>&1; then
+            run_privileged dnf install -y mysql-server || echo "WARNING: MySQL server installation failed." >&2
+        else
+            echo "WARNING: No supported package manager found. Please install MySQL server manually." >&2
+        fi
     else
-        echo "WARNING: No supported package manager found. Please install MySQL server manually." >&2
+        echo "WARNING: sudo unavailable; skipping MySQL server installation and using SQLite." >&2
     fi
 else
     echo "MySQL server already installed"
 fi
 
 # 8. Start and enable MySQL service (fallback for systems without systemd, e.g. containers)
-echo "Starting MySQL service..."
-sudo service mysql start 2>/dev/null || sudo systemctl start mysql 2>/dev/null || sudo mysqld_safe --skip-networking=0 >/dev/null 2>&1 &
-sleep 3
-
 MYSQL_READY=0
-for i in $(seq 1 30); do
-    if sudo mysqladmin ping --silent 2>/dev/null; then
-        MYSQL_READY=1
-        echo "MySQL is ready"
-        break
-    fi
-    echo "Waiting for MySQL... ($i/30)"
-    sleep 2
-done
+if [ "$MYSQL_ADMIN" = "1" ] && [ "$MYSQLCLIENT_READY" = "1" ] && command -v mysqld >/dev/null 2>&1; then
+    echo "Starting MySQL service..."
+    run_privileged service mysql start 2>/dev/null || \
+    run_privileged systemctl start mysql 2>/dev/null || \
+    run_privileged mysqld_safe --skip-networking=0 >/dev/null 2>&1 &
+    sleep 3
+
+    for i in $(seq 1 30); do
+        if run_privileged mysqladmin ping --silent 2>/dev/null; then
+            MYSQL_READY=1
+            echo "MySQL is ready"
+            break
+        fi
+        echo "Waiting for MySQL... ($i/30)"
+        sleep 2
+    done
+fi
 
 if [ "$MYSQL_READY" != "1" ]; then
     echo "WARNING: MySQL did not become ready. Falling back to SQLite metadata DB." >&2
@@ -145,7 +177,7 @@ fi
 # 9. Create airflow database and user (root via sudo socket auth)
 if [ "$MYSQL_READY" = "1" ]; then
     echo "Creating MySQL database '$MYSQL_DB' and user '$MYSQL_USER'..."
-    sudo mysql -e "
+    run_privileged mysql -e "
 CREATE DATABASE IF NOT EXISTS \`$MYSQL_DB\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$MYSQL_USER'@'%' IDENTIFIED BY '$MYSQL_PW';
 GRANT ALL PRIVILEGES ON \`$MYSQL_DB\`.* TO '$MYSQL_USER'@'%';
