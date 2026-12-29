@@ -24,7 +24,7 @@ from src.airflow_runner import compute_market_depth
 with DAG(
     dag_id="nse_market_depth",
     description="Fetch bid/ask/qty market depth from NSEIndia via NSEPython (hourly)",
-    schedule="0 * * * 1-5",
+    schedule="0 10-15 * * 1-5",
     start_date=pendulum.datetime(2026, 1, 1, tz="Asia/Kolkata"),
     catchup=False,
     max_active_runs=1,

@@ -99,6 +99,10 @@ def compute_market_depth():
     if not config.MARKET_DEPTH_ENABLED:
         logger.info("MARKET_DEPTH_ENABLED is False; skipping market depth")
         return
+    now_ist = market_calendar.now_ist()
+    if not market_calendar.is_market_open(now_ist):
+        logger.info("Market closed at %s; skipping market depth", now_ist.isoformat())
+        return
     try:
         from src import nse_quote
     except Exception as exc:
@@ -108,11 +112,10 @@ def compute_market_depth():
     except Exception as exc:
         raise RuntimeError(f"Cannot import db module: {exc}")
     symbols = universe.get_extended_symbols(logger)
-    today = market_calendar.now_ist().date()
+    today = now_ist.date()
     quotes = nse_quote.fetch_all_quotes(symbols, logger)
     if not quotes:
         raise RuntimeError(f"No market depth quotes fetched for {today.isoformat()}")
-    now_ist = market_calendar.now_ist()
     rows = []
     for symbol, q in quotes.items():
         rows.append({

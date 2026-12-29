@@ -48,6 +48,15 @@ def fetch_quote(symbol, logger):
         def first_value(*values):
             return next((value for value in values if value is not None), None)
 
+        def positive_float(value):
+            if value is None:
+                return None
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return None
+            return number if number > 0 else None
+
         buy_price1 = first_value(
             order_book.get("buyPrice1"),
             data.get("buyPrice1"),
@@ -75,16 +84,20 @@ def fetch_quote(symbol, logger):
             data.get("totalTradedVolume"),
         )
 
+        buy_price1 = positive_float(buy_price1)
+        sell_price1 = positive_float(sell_price1)
+        buy_qty1 = positive_float(buy_qty1)
+        sell_qty1 = positive_float(sell_qty1)
         if all(value is None for value in (buy_price1, sell_price1, buy_qty1, sell_qty1)):
             logger.warning("NSEPython returned no order-book values for %s", symbol)
             return None
 
         return {
             "symbol": symbol,
-            "bid_price": float(buy_price1) if buy_price1 is not None else None,
-            "ask_price": float(sell_price1) if sell_price1 is not None else None,
-            "bid_qty": float(buy_qty1) if buy_qty1 is not None else None,
-            "ask_qty": float(sell_qty1) if sell_qty1 is not None else None,
+            "bid_price": buy_price1,
+            "ask_price": sell_price1,
+            "bid_qty": buy_qty1,
+            "ask_qty": sell_qty1,
             "last_traded_qty": float(last_qty) if last_qty is not None else None,
         }
     except Exception as exc:
