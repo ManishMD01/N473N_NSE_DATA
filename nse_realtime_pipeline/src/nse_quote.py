@@ -32,12 +32,52 @@ def fetch_quote(symbol, logger):
             logger.warning("NSEPython returned no data for %s", symbol)
             return None
 
-        # NSEIndia market depth fields (buy/sell order book)
-        buy_price1 = data.get("buyPrice1")
-        sell_price1 = data.get("sellPrice1")
-        buy_qty1 = data.get("buyQuantity1")
-        sell_qty1 = data.get("sellQuantity1")
-        last_qty = data.get("quantityTraded") or data.get("totalTradedVolume")
+        order_book = {}
+        raw = data.get("_raw", {})
+        equity_rows = raw.get("equityResponse", []) if isinstance(raw, dict) else []
+        if equity_rows and isinstance(equity_rows[0], dict):
+            order_book = equity_rows[0].get("orderBook", {}) or {}
+
+        trade_info = data.get("tradeInfo", {}) or {}
+        market_depth = trade_info.get("marketDeptOrderBook", {}) or {}
+        bids = market_depth.get("bid", []) or []
+        asks = market_depth.get("ask", []) or []
+        best_bid = bids[0] if bids and isinstance(bids[0], dict) else {}
+        best_ask = asks[0] if asks and isinstance(asks[0], dict) else {}
+
+        def first_value(*values):
+            return next((value for value in values if value is not None), None)
+
+        buy_price1 = first_value(
+            order_book.get("buyPrice1"),
+            data.get("buyPrice1"),
+            best_bid.get("price"),
+        )
+        sell_price1 = first_value(
+            order_book.get("sellPrice1"),
+            data.get("sellPrice1"),
+            best_ask.get("price"),
+        )
+        buy_qty1 = first_value(
+            order_book.get("buyQuantity1"),
+            data.get("buyQuantity1"),
+            best_bid.get("quantity"),
+        )
+        sell_qty1 = first_value(
+            order_book.get("sellQuantity1"),
+            data.get("sellQuantity1"),
+            best_ask.get("quantity"),
+        )
+        last_qty = first_value(
+            trade_info.get("quantitytraded"),
+            trade_info.get("totalTradedVolume"),
+            data.get("quantityTraded"),
+            data.get("totalTradedVolume"),
+        )
+
+        if all(value is None for value in (buy_price1, sell_price1, buy_qty1, sell_qty1)):
+            logger.warning("NSEPython returned no order-book values for %s", symbol)
+            return None
 
         return {
             "symbol": symbol,
