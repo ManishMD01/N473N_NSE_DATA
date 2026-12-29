@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytz
 
@@ -15,7 +15,7 @@ MARKET_CLOSE = datetime.strptime(MARKET_CLOSE_TIME, "%H:%M").time()
 
 
 def now_ist():
-    return datetime.now(TZ)
+    return datetime.now(timezone.utc).astimezone(TZ)
 
 
 def is_weekday(moment):

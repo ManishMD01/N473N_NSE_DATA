@@ -23,11 +23,13 @@ from airflow.providers.standard.operators.python import PythonOperator
 
 from src.airflow_runner import run_intraday_cycle
 
+IST = pendulum.timezone("Asia/Kolkata")
+
 with DAG(
     dag_id="nse_intraday",
     description="Fetch latest completed 1-minute NSE bars during market hours",
     schedule="*/1 9-15 * * 1-5",
-    start_date=pendulum.datetime(2026, 1, 1, tz="Asia/Kolkata"),
+    start_date=pendulum.datetime(2026, 1, 1, tz=IST),
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 2, "retry_delay": pendulum.duration(minutes=1)},
