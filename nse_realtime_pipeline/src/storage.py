@@ -499,10 +499,11 @@ def compact_day(trading_date, logger):
     date_dir = config.DATA_DIR / trading_date.isoformat()
     combined_name = config.combined_csv_name(trading_date)
     combined_path = date_dir / combined_name
-    csv_paths = []
-    if combined_path.is_file():
-        csv_paths.append(combined_path)
-    csv_paths.extend(_legacy_csv_paths(date_dir, combined_name))
+    if config.COMBINED_FILES:
+        csv_paths = [combined_path] if combined_path.is_file() else []
+        csv_paths.extend(_legacy_csv_paths(date_dir, combined_name))
+    else:
+        csv_paths = _legacy_csv_paths(date_dir, combined_name)
 
     if not csv_paths:
         logger.info("No CSV files to compact for %s", trading_date.isoformat())
@@ -560,7 +561,8 @@ def compact_day(trading_date, logger):
                         path.unlink()
                     except OSError as exc:
                         logger.error("Failed to remove legacy CSV %s: %s", path, exc)
-                for legacy_parquet in sorted(date_dir.glob("*.parquet")):
+                parquet_suffix = f"{config.UNIVERSE_SUFFIX}.parquet"
+                for legacy_parquet in sorted(date_dir.glob(f"*{parquet_suffix}")):
                     if legacy_parquet.name != parquet_name:
                         try:
                             legacy_parquet.unlink()
