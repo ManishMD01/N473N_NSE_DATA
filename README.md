@@ -95,9 +95,10 @@ Four DAGs run automatically during market hours (Mon–Fri):
 
 - `nse_intraday` — runs every minute 09:00–15:59 IST; skips outside market hours;
   fetches and stores the latest completed bar. Raises on failure.
-- `nse_market_depth` — runs hourly (every hour on the hour); fetches bid/ask/qty
-  quotes from NSEIndia via NSEPython and stores them in the `market_depth` DuckDB
-  table. Raises on failure.
+- `nse_market_depth` — runs hourly from 10:00 through 15:00 IST on weekdays;
+  fetches bid/ask/qty quotes from NSEIndia via NSEPython and stores them in the
+  `market_depth` DuckDB table and daily market-depth CSV. Skips outside market
+  hours and raises on fetch/storage failure.
 - `nse_eod_compact` — runs at 15:31 IST; first fetches the completed 15:29 bar
   (`allow_partial`), then compacts the day's CSV into Parquet, then computes daily
   per-symbol statistics, then computes fundamentals per symbol. Raises on failure.
