@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from google.oauth2 import service_account
@@ -10,9 +11,43 @@ SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 
 
 def _service():
-    creds_path = config.GDRIVE_CREDENTIALS_FILE
-    if not creds_path or not Path(creds_path).exists():
+    configured_path = config.GDRIVE_CREDENTIALS_FILE
+    if not configured_path:
         raise RuntimeError("GDRIVE_CREDENTIALS_FILE not set or missing")
+    creds_path = Path(configured_path)
+    if not creds_path.exists():
+        raise RuntimeError("GDRIVE_CREDENTIALS_FILE not set or missing")
+    try:
+        with creds_path.open(encoding="utf-8") as credentials_file:
+            info = json.load(credentials_file)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"Cannot read Google credentials JSON at {creds_path}: {exc}"
+        ) from exc
+
+    if isinstance(info, dict) and ("installed" in info or "web" in info):
+        raise RuntimeError(
+            f"{creds_path} is an OAuth client secrets file; this uploader requires "
+            "a service-account key JSON. Create/download a service-account key "
+            "and share the target Drive folder with its client_email."
+        )
+    required_fields = {"type", "client_email", "token_uri", "private_key"}
+    if not isinstance(info, dict) or not required_fields.issubset(info):
+        if isinstance(info, dict):
+            missing = sorted(required_fields - set(info))
+        else:
+            missing = sorted(required_fields)
+        raise RuntimeError(
+            f"{creds_path} is not a service-account key JSON; missing required "
+            f"fields: {', '.join(missing)}. Download a service-account key and "
+            "share the target Drive folder with its client_email."
+        )
+    if info.get("type") != "service_account":
+        raise RuntimeError(
+            f"{creds_path} is not marked as a service-account key; "
+            "set GDRIVE_CREDENTIALS_FILE to a service-account JSON key."
+        )
+
     creds = service_account.Credentials.from_service_account_file(
         creds_path, scopes=SCOPES
     )
