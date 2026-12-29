@@ -6,4 +6,5 @@ requests==2.34.2
 duckdb==2.0.1
 nsepython==2.101
 google-api-python-client==2.103.0
-google-auth==2.33.0
+google-auth==2.63.7
+cachetools>=6.0.0,<7
