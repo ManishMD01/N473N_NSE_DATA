@@ -7,7 +7,7 @@ from googleapiclient.http import MediaFileUpload
 
 import config
 
-SCOPES = ["https://www.googleapis.com/auth/drive.file"]
+SCOPES = ["https://www.googleapis.com/auth/drive"]
 
 
 def _service():
@@ -60,14 +60,25 @@ def _find_or_create_folder(service, folder_id):
     try:
         file = (
             service.files()
-            .get(fileId=folder_id, fields="id,name,mimeType")
+            .get(
+                fileId=folder_id,
+                fields="id,name,mimeType",
+                supportsAllDrives=True,
+            )
             .execute()
         )
         if file.get("mimeType") != "application/vnd.google-apps.folder":
             raise RuntimeError(f"{folder_id} is not a Google Drive folder")
         return file["id"]
     except Exception as exc:
-        raise RuntimeError(f"Cannot access Drive folder {folder_id}: {exc}")
+        if getattr(exc, "resp", None) is not None and exc.resp.status == 404:
+            raise RuntimeError(
+                "Google Drive cannot find or expose the configured folder. Check "
+                "that GDRIVE_FOLDER_ID is the folder ID from its URL and share the "
+                "folder with the service account's client_email as an Editor. "
+                f"Drive returned 404 for folder ID {folder_id}."
+            ) from exc
+        raise RuntimeError(f"Cannot access Drive folder {folder_id}: {exc}") from exc
 
 
 def _list_existing(service, folder_id, name):
@@ -75,7 +86,16 @@ def _list_existing(service, folder_id, name):
         f"'{folder_id}' in parents and name = '{name}' "
         "and trashed = false"
     )
-    res = service.files().list(q=q, fields="files(id,name)").execute()
+    res = (
+        service.files()
+        .list(
+            q=q,
+            fields="files(id,name)",
+            includeItemsFromAllDrives=True,
+            supportsAllDrives=True,
+        )
+        .execute()
+    )
     return res.get("files", [])
 
 
@@ -88,7 +108,11 @@ def upload_file(local_path, folder_id):
     media = MediaFileUpload(str(local_path), resumable=True)
     if existing:
         file_id = existing[0]["id"]
-        service.files().update(fileId=file_id, media_body=media).execute()
+        service.files().update(
+            fileId=file_id,
+            media_body=media,
+            supportsAllDrives=True,
+        ).execute()
         return file_id, "updated"
     else:
         file = (
@@ -97,6 +121,7 @@ def upload_file(local_path, folder_id):
                 body={"name": name, "parents": [target_folder]},
                 media_body=media,
                 fields="id",
+                supportsAllDrives=True,
             )
             .execute()
         )
