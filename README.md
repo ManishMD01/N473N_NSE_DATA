@@ -366,11 +366,15 @@ Set these in `config.py` before enabling Drive uploads:
 | `GDRIVE_FOLDER_ID` | `"1AbC_...xyz"` (the folder ID from the Drive URL) |
 | `GDRIVE_CREDENTIALS_FILE` | `"/path/to/service-account-key.json"` |
 
-Create a service account in Google Cloud Console, download its JSON key, and share
-the target Drive folder with the service account email (Editor role). Drive upload
-runs in the independent `nse_gdrive_upload` DAG at 16:00 IST, so it can back up
-files even if the data-collection machine is down. Uploads are idempotent:
-re-running re-uploads/updates same-name files rather than duplicating them.
+Create a service account in Google Cloud Console and download its JSON key. To use
+service-account authentication, upload into a Google Workspace Shared Drive and
+add the service account as a member with a role that can add files. A My Drive
+folder shared with a service account is not sufficient because service accounts
+have no personal storage quota. Alternatively, use OAuth user credentials for a
+Google account with Drive storage. Drive upload runs in the independent
+`nse_gdrive_upload` DAG at 16:00 IST, so it can back up files even if the
+data-collection machine is down. Uploads are idempotent: re-running updates
+same-name files rather than duplicating them.
 
 ## Setup and Migration
 

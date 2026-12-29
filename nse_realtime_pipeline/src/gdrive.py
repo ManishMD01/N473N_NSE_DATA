@@ -106,15 +106,16 @@ def upload_file(local_path, folder_id):
     existing = _list_existing(service, target_folder, name)
 
     media = MediaFileUpload(str(local_path), resumable=True)
-    if existing:
-        file_id = existing[0]["id"]
-        service.files().update(
-            fileId=file_id,
-            media_body=media,
-            supportsAllDrives=True,
-        ).execute()
-        return file_id, "updated"
-    else:
+    try:
+        if existing:
+            file_id = existing[0]["id"]
+            service.files().update(
+                fileId=file_id,
+                media_body=media,
+                supportsAllDrives=True,
+            ).execute()
+            return file_id, "updated"
+
         file = (
             service.files()
             .create(
@@ -126,6 +127,18 @@ def upload_file(local_path, folder_id):
             .execute()
         )
         return file.get("id"), "created"
+    except Exception as exc:
+        response = getattr(exc, "resp", None)
+        content = getattr(exc, "content", b"")
+        if response is not None and response.status == 403 and b"storageQuotaExceeded" in content:
+            raise RuntimeError(
+                "Google Drive rejected this upload because service accounts have "
+                "no personal storage quota. Upload to a Shared Drive that includes "
+                "the service account, or switch to OAuth user credentials for an "
+                "account with Drive storage. A My Drive folder shared with a "
+                "service account is not sufficient."
+            ) from exc
+        raise
 
 
 def upload_day(trading_date, folder_id=None):
