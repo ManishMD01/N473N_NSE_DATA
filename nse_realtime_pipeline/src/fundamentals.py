@@ -115,6 +115,39 @@ def fetch_all_fundamentals(symbols, logger):
     return rows
 
 
+def fetch_market_fundamentals(symbol, logger):
+    """Fetch a focused set of market fundamentals for a single symbol via yfinance."""
+    try:
+        info = yf.Ticker(symbol).info or {}
+        return {
+            "symbol": symbol,
+            "sector": _safe_str(info.get("sector")),
+            "industry": _safe_str(info.get("industry")),
+            "market_cap": _safe_float(info.get("marketCap")),
+            "pe_ratio": _safe_float(info.get("trailingPE")),
+            "pb_ratio": _safe_float(info.get("priceToBook")),
+            "debt_to_equity": _safe_float(info.get("debtToEquity")),
+            "roe": _safe_float(info.get("returnOnEquity")),
+            "enterprise_value": _safe_float(info.get("enterpriseValue")),
+            "eps_ttm": _safe_float(info.get("trailingEps")),
+            "dividend_yield": _safe_float(info.get("dividendYield")),
+            "book_value": _safe_float(info.get("bookValue")),
+            "face_value": _safe_float(info.get("faceValue")),
+        }
+    except Exception as exc:
+        logger.error("Failed to fetch market fundamentals for %s: %s", symbol, exc)
+        return None
+
+
+def fetch_all_market_fundamentals(symbols, logger):
+    rows = []
+    for symbol in symbols:
+        row = fetch_market_fundamentals(symbol, logger)
+        if row is not None:
+            rows.append(row)
+    return rows
+
+
 def fundamentals_dataframe(rows):
     columns = [
         "symbol", "company_name", "sector", "industry", "about_company", "website",

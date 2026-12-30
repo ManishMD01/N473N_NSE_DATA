@@ -23,13 +23,13 @@ from src.airflow_runner import compute_market_depth
 
 with DAG(
     dag_id="nse_market_depth",
-    description="Fetch bid/ask/qty market depth from NSEIndia via NSEPython (hourly)",
-    schedule="0 10-15 * * 1-5",
+    description="Fetch bid/ask/qty market depth plus FII/DII institutional flow once daily after market close (15:45 IST)",
+    schedule="45 15 * * 1-5",
     start_date=pendulum.datetime(2026, 1, 1, tz="Asia/Kolkata"),
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 2, "retry_delay": pendulum.duration(minutes=3)},
-    tags=["nse", "market-depth"],
+    tags=["nse", "market-depth", "institutional-flow"],
 ) as dag:
     depth = PythonOperator(
         task_id="compute_market_depth",

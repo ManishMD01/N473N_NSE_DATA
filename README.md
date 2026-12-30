@@ -320,7 +320,7 @@ Market depth columns (`NSE_Stock_MarketDepth_DDMMYYYY.csv/parquet`, DuckDB table
 
 | Column | Description |
 | --- | --- |
-| `timestamp` | Capture time in IST (ISO 8601 with offset) |
+| `timestamp` | NSE last-trade time in IST (ISO 8601 with offset); falls back to capture time when NSE does not return a trade time |
 | `symbol` | NSE symbol with `.NS` suffix |
 | `bid_price` | Best bid price from NSEIndia order book |
 | `ask_price` | Best ask price from NSEIndia order book |

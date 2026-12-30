@@ -27,7 +27,7 @@ IST = pendulum.timezone("Asia/Kolkata")
 
 with DAG(
     dag_id="nse_intraday",
-    description="Fetch latest completed 1-minute NSE bars during market hours",
+    description="Fetch live NSE price + last trade timestamp every minute during market hours (no ingested timestamp)",
     schedule="*/1 9-15 * * 1-5",
     start_date=pendulum.datetime(2026, 1, 1, tz=IST),
     catchup=False,

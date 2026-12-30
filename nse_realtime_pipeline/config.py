@@ -58,6 +58,17 @@ CSV_COLUMNS = [
     "ingested_at_ist",
 ]
 
+LIVE_INTRADAY_ENABLED = True
+LIVE_INTRADAY_FILE_NAME = "NSE_Intraday_Live"
+LIVE_INTRADAY_DB_TABLE = "ohlcv_live"
+LIVE_INTRADAY_COLUMNS = ["timestamp", "symbol", "live_price", "last_traded_qty"]
+
+def live_intraday_csv_name(trading_date):
+    return f"{LIVE_INTRADAY_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.csv"
+
+def live_intraday_parquet_name(trading_date):
+    return f"{LIVE_INTRADAY_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
+
 MARKET_DEPTH_ENABLED = True
 MARKET_DEPTH_FILE_NAME = "NSE_Stock_MarketDepth"
 MARKET_DEPTH_DB_TABLE = "market_depth"
@@ -79,6 +90,56 @@ def market_depth_csv_name(trading_date):
 
 def market_depth_parquet_name(trading_date):
     return f"{MARKET_DEPTH_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
+
+STOCK_PERFORMANCE_ENABLED = True
+STOCK_PERFORMANCE_FILE_NAME = "NSE_Stock_Performance"
+STOCK_PERFORMANCE_DB_TABLE = "stock_performance"
+STOCK_PERFORMANCE_CLOSE_HOUR = 15
+STOCK_PERFORMANCE_CLOSE_MINUTE = 30
+
+STOCK_PERFORMANCE_COLUMNS = [
+    "date",
+    "symbol",
+    "series",
+    "previous_close",
+    "open",
+    "high",
+    "low",
+    "close",
+    "vwap",
+    "week_52_low",
+    "week_52_high",
+    "change_percent",
+    "ingested_at_ist",
+]
+
+def stock_performance_csv_name(trading_date):
+    return f"{STOCK_PERFORMANCE_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.csv"
+
+def stock_performance_parquet_name(trading_date):
+    return f"{STOCK_PERFORMANCE_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
+
+INSTITUTIONAL_FLOW_ENABLED = True
+INSTITUTIONAL_FLOW_FILE_NAME = "NSE_Institutional_Flow"
+INSTITUTIONAL_FLOW_DB_TABLE = "institutional_flow"
+INSTITUTIONAL_FLOW_CAPTURE_HOUR = 15
+INSTITUTIONAL_FLOW_CAPTURE_MINUTE = 45
+
+INSTITUTIONAL_FLOW_COLUMNS = [
+    "date",
+    "category",
+    "gross_buy_value_cr",
+    "gross_sell_value_cr",
+    "net_value_cr",
+    "net_activity",
+    "ingested_at_ist",
+]
+
+def institutional_flow_csv_name(trading_date):
+    return f"{INSTITUTIONAL_FLOW_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.csv"
+
+def institutional_flow_parquet_name(trading_date):
+    return f"{INSTITUTIONAL_FLOW_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
 
 USE_NSEPYTHON = True
 NSEPYTHON_DELAY_SECONDS = 1.0
@@ -119,6 +180,33 @@ def fundamentals_csv_name(trading_date):
 
 def fundamentals_parquet_name(trading_date):
     return f"{FUNDAMENTALS_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
+
+MARKET_FUNDAMENTALS_ENABLED = True
+MARKET_FUNDAMENTALS_FILE_NAME = "NSE_Market_Fundamentals"
+MARKET_FUNDAMENTALS_DB_TABLE = "market_fundamentals"
+MARKET_FUNDAMENTALS_COLUMNS = [
+    "date",
+    "symbol",
+    "sector",
+    "industry",
+    "market_cap",
+    "pe_ratio",
+    "pb_ratio",
+    "debt_to_equity",
+    "roe",
+    "enterprise_value",
+    "eps_ttm",
+    "dividend_yield",
+    "book_value",
+    "face_value",
+    "ingested_at_ist",
+]
+
+def market_fundamentals_csv_name(trading_date):
+    return f"{MARKET_FUNDAMENTALS_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.csv"
+
+def market_fundamentals_parquet_name(trading_date):
+    return f"{MARKET_FUNDAMENTALS_FILE_NAME}_{trading_date.strftime('%d%m%Y')}.parquet"
 
 PARQUET_COMPRESSION = "snappy"
 
