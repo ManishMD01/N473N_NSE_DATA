@@ -94,11 +94,15 @@ the Airflow home directory.
 Four DAGs run automatically during market hours (Mon–Fri):
 
 - `nse_intraday` — runs every minute 09:00–15:59 IST; skips outside market hours;
-  fetches and stores the latest completed bar. Raises on failure.
-- `nse_market_depth` — runs hourly from 10:00 through 15:00 IST on weekdays;
-  fetches bid/ask/qty quotes from NSEIndia via NSEPython and stores them in the
-  `market_depth` DuckDB table and daily market-depth CSV. Skips outside market
-  hours and raises on fetch/storage failure.
+  captures live NSE price and last-trade timestamp into `ohlcv_live`. Raises on failure.
+- `nse_market_depth` — runs once daily at 15:45 IST; fetches bid/ask/qty quotes from
+  NSEIndia via NSEPython (closing snapshot) into `market_depth`, plus FII/DII
+  institutional flow into `institutional_flow`. Raises on failure.
+- `nse_stock_performance` — runs at 15:30 IST; end-of-day performance snapshot
+  (previous close, OHLC, VWAP, 52-week range, change %) into `stock_performance`.
+- `nse_market_fundamentals` — runs at 16:00 IST; daily market fundamentals (market cap,
+  P/E, P/B, debt/equity, ROE, enterprise value, EPS TTM, dividend yield, book value,
+  face value) into `market_fundamentals`.
 - `nse_eod_compact` — runs at 15:31 IST; first fetches the completed 15:29 bar
   (`allow_partial`), then compacts the day's CSV into Parquet, then computes daily
   per-symbol statistics, then computes fundamentals per symbol. Raises on failure.
@@ -328,6 +332,50 @@ Market depth columns (`NSE_Stock_MarketDepth_DDMMYYYY.csv/parquet`, DuckDB table
 | `ask_qty` | Best ask quantity from NSEIndia order book |
 | `last_traded_qty` | Last traded quantity / total traded volume |
 | `ingested_at_ist` | When the row was ingested (IST) |
+
+Institutional flow columns (`NSE_Institutional_Flow_DDMMYYYY.csv/parquet`, DuckDB
+table `institutional_flow`):
+
+| Column | Description |
+| --- | --- |
+| `date` | Trading date |
+| `category` | Investor category (`FII/FPI`, `DII`, `Combined Institutional Flow`) |
+| `gross_buy_value_cr` | Gross buy value in ₹ Cr |
+| `gross_sell_value_cr` | Gross sell value in ₹ Cr |
+| `net_value_cr` | Net value (buy − sell) in ₹ Cr |
+| `net_activity` | `Net Buy` / `Net Sell` / `Flat` |
+| `ingested_at_ist` | When the row was ingested (IST) |
+
+Market fundamentals columns (`NSE_Market_Fundamentals_DDMMYYYY.csv/parquet`,
+DuckDB table `market_fundamentals`):
+
+| Column | Description |
+| --- | --- |
+| `date` | Trading date |
+| `symbol` | NSE symbol with `.NS` suffix |
+| `sector` | Sector |
+| `industry` | Industry |
+| `market_cap` | Market capitalisation |
+| `pe_ratio` | Trailing P/E ratio |
+| `pb_ratio` | Price-to-book ratio |
+| `debt_to_equity` | Debt-to-equity ratio |
+| `roe` | Return on equity |
+| `enterprise_value` | Enterprise value |
+| `eps_ttm` | Earnings per share (TTM) |
+| `dividend_yield` | Dividend yield |
+| `book_value` | Book value per share |
+| `face_value` | Face value |
+| `ingested_at_ist` | When the row was ingested (IST) |
+
+Intraday live columns (`NSE_Intraday_Live_DDMMYYYY.csv/parquet`, DuckDB table
+`ohlcv_live`):
+
+| Column | Description |
+| --- | --- |
+| `timestamp` | NSE last-trade time in IST (ISO 8601 with offset) |
+| `symbol` | NSE symbol with `.NS` suffix |
+| `live_price` | Latest traded price from NSEIndia |
+| `last_traded_qty` | Last traded quantity / total traded volume |
 
 ## Behavior Details
 
