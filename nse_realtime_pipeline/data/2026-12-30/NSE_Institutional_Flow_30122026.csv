@@ -1,0 +1,4 @@
+date,category,gross_buy_value_cr,gross_sell_value_cr,net_value_cr,net_activity,ingested_at_ist
+2026-12-30,DII,43576.54,41097.16,2479.38,Net Buy,2026-12-30T20:54:47.216973+05:30
+2026-12-30,FII/FPI,13379.39,13748.47,-369.08,Net Sell,2026-12-30T20:54:47.216973+05:30
+2026-12-30,Combined Institutional Flow,56955.93,54845.630000000005,2110.3,Net Buy,2026-12-30T20:54:47.216973+05:30
